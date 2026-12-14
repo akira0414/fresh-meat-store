@@ -1,0 +1,11 @@
+node_modules/
+build/
+dist/
+dist-pages/
+coverage/
+/data/
+.DS_Store
+*.log
+.env*
+!.env.example
+!.env.pages
