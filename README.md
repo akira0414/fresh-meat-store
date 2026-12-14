@@ -174,6 +174,8 @@ VITE_ENABLE_INDEXING=false
 
 詳細本機操作請見 [LOCAL_SETUP.md](LOCAL_SETUP.md)。
 
+會員驗證、訂單、出貨與退款等通知文案請見 [電商郵件範本](docs/email-templates.md)。
+
 ## API 概覽
 
 以下僅為本機 API；GitHub Pages 不提供遠端 API。
