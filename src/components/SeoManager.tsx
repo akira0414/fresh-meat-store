@@ -38,6 +38,9 @@ export function SeoManager({ route, cms, activeProduct }: SeoManagerProps) {
       title = `專案交付規格、平台選型與驗收清單｜${cms.brandName}`;
       description = '包含 SHOPLINE、CYBERBIZ、WooCommerce 與全客製方案比較、15 項肉品資料範本及驗收說明。';
       canonicalPath = '/specs';
+    } else if (route === '/email-templates') {
+      title = `電商郵件範本｜${cms.brandName}`;
+      description = '預覽會員驗證、付款、出貨、退款等九種電商郵件範本。';
     } else if (isPrivatePage) {
       title = `會員／結帳／管理作業頁｜${cms.brandName}`;
       description = '私人操作頁面（不納入搜尋引擎公開索引）。';

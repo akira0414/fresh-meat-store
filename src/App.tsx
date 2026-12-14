@@ -26,6 +26,7 @@ import { CheckoutView } from './components/CheckoutView';
 import { MemberCenterView } from './components/MemberCenterView';
 import { AdminConsoleView } from './components/AdminConsoleView';
 import { DeliverablesView } from './components/DeliverablesView';
+import { EmailTemplatesView } from './components/EmailTemplatesView';
 import { PolicyModal } from './components/PolicyModal';
 
 const CART_STORAGE_KEY = 'meat_demo_cart_v1';
@@ -337,6 +338,7 @@ export default function App() {
             onNavigate={navigate}
           />
         )}
+        {route === '/email-templates' && <EmailTemplatesView brandName={cms.brandName} />}
       </main>
 
       {/* Clean Minimal Footer */}
@@ -382,6 +384,12 @@ export default function App() {
               className="text-[#8C2D2D] font-medium hover:underline"
             >
               平台比較與交付文件
+            </a>
+            <a
+              href={routeUrl('/email-templates')}
+              className="text-[#8C2D2D] font-medium hover:underline"
+            >
+              電商郵件範本
             </a>
             <a href={assetUrl('/sitemap.xml')} target="_blank" rel="noreferrer" className="hover:text-[#1F1F1E]">
               Sitemap
