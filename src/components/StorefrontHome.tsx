@@ -1,7 +1,7 @@
 import { INITIAL_CMS } from '../data/seedData';
 import { useState } from 'react';
 import { assetUrl, routeUrl } from '../lib/urls';
-import { ArrowRight, ChevronDown, ChevronUp, Package, MapPin, Snowflake, Mail, Phone, ShieldAlert } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, Package, MapPin, Snowflake, Mail, Phone } from 'lucide-react';
 import type {
   CmsContent,
   Product,
@@ -9,7 +9,8 @@ import type {
   ShippingRule,
   TemperatureZone,
 } from '../types/store';
-import { formatTempLabel, formatTwd } from '../lib/formatters';
+import { formatTwd } from '../lib/formatters';
+import { DeliveryGuide } from './DeliveryGuide';
 import { TemperatureBadge } from './BrandUI';
 import { SmartProductImage } from './CutIllustration';
 
@@ -119,11 +120,6 @@ export function StorefrontHome({
               <div><strong className="text-sm">{title}</strong><p className="hidden sm:block text-xs text-ink-muted">{caption}</p></div>
             </div>)}
         </div>
-        <details className="max-w-7xl mx-auto px-4 sm:px-8 pb-4 text-xs text-ink-muted">
-          <summary className="cursor-pointer">{cms.brandIntroTitle.replace('（示範文案待補）','')}</summary>
-          <p className="mt-2 leading-6">{cms.brandIntroBody}</p>
-          <p>{cms.brandStatusNote}</p>
-        </details>
       </section>
 
       {/* Product Catalog Section */}
@@ -317,62 +313,7 @@ export function StorefrontHome({
         )}
       </section>
 
-      {/* Delivery & Storage Info Section */}
-      <section id="delivery-info" className="border-t border-[#DFDFDB] bg-white py-14">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl mb-8">
-            <p className="text-xs text-[#5E5E5B] mb-1">溫層獨立配送 · 待確認物流費率表</p>
-            <h2 className="font-display text-2xl font-bold text-[#1F1F1E] mb-3">
-              低溫配送方式與運費規則說明
-            </h2>
-            <p className="text-sm leading-relaxed text-[#5E5E5B]">{cms.deliverySummary}</p>
-          </div>
-
-          <div className="responsive-table border border-[#DFDFDB] rounded-lg" tabIndex={0} role="region" aria-label="配送與運費">
-            <table className="w-full min-w-[46rem] text-left border-collapse text-sm">
-              <thead>
-                <tr className="bg-[#ECECE9] border-b border-[#DFDFDB] text-xs text-[#5E5E5B]">
-                  <th className="py-3 px-4 font-medium">配送區域</th>
-                  <th className="py-3 px-4 font-medium">溫層</th>
-                  <th className="py-3 px-4 font-medium">物流說明（待確認）</th>
-                  <th className="py-3 px-4 font-medium text-right">基本運費</th>
-                  <th className="py-3 px-4 font-medium text-right">免運門檻</th>
-                  <th className="py-3 px-4 font-medium text-right">偏遠附加費</th>
-                  <th className="py-3 px-4 font-medium">狀態</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DFDFDB]">
-                {shippingRules.map((rule) => (
-                  <tr key={rule.id} className="hover:bg-[#F6F6F5]">
-                    <td className="py-3 px-4 font-medium text-[#1F1F1E]">{rule.regionLabel}</td>
-                    <td className="py-3 px-4 text-[#5E5E5B]">{formatTempLabel(rule.temperature)}</td>
-                    <td className="py-3 px-4 text-xs text-[#5E5E5B]">{rule.carrierLabel}</td>
-                    <td className="py-3 px-4 text-right tabular-nums text-[#1F1F1E]">
-                      {formatTwd(rule.baseFeeTwd)}
-                    </td>
-                    <td className="py-3 px-4 text-right tabular-nums text-[#1F1F1E]">
-                      {rule.freeThresholdTwd !== null ? `滿 ${formatTwd(rule.freeThresholdTwd)}` : '無免運'}
-                    </td>
-                    <td className="py-3 px-4 text-right tabular-nums text-[#1F1F1E]">
-                      {rule.remoteSurchargeTwd > 0 ? `+${formatTwd(rule.remoteSurchargeTwd)}` : 'NT$ 0'}
-                    </td>
-                    <td className="py-3 px-4 text-xs">
-                      {rule.enabled ? (
-                        <span className="text-[#166534] font-medium">可選用（示範費率）</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[#991B1B] font-medium">
-                          <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                          未開通（阻斷付款）
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
+      <DeliveryGuide cms={cms} rules={shippingRules} />
 
       {/* FAQ & Customer Service Section */}
       <section id="faq" className="border-t border-[#DFDFDB] bg-[#F6F6F5] py-14">
