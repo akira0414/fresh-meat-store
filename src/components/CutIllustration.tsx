@@ -128,20 +128,20 @@ export function SmartProductImage({
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
           />
           <div className="absolute bottom-2.5 left-3 px-2 py-0.5 bg-[#F6F6F5]/90 text-[11px] text-[#5E5E5B] tracking-wide">
-            示範攝影（正式實拍待補）
+            示意照片
           </div>
         </>
       ) : (
         <div className="w-full h-full flex flex-col items-center justify-center p-5 text-center select-none bg-[#ECECE9]">
           <span className="font-mono text-[11px] tracking-wider text-[#5E5E5B] mb-1">
-            {code} · {product.sku}
+            {code}
           </span>
           <CutDiagramSvg shape={shape} />
           <span className="mt-2 text-xs font-medium text-[#1F1F1E]">
-            商品實拍照片待補
+            部位示意圖
           </span>
           <span className="text-[11px] text-[#5E5E5B] mt-0.5">
-            {product.spec.split('/')[0].trim()} · 依攝影清單補拍替換
+            {product.spec.split('/')[0].trim()}
           </span>
         </div>
       )}

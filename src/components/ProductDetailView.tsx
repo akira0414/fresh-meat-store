@@ -5,6 +5,8 @@ import type { Product } from '../types/store';
 import { formatTempLabel, formatTwd } from '../lib/formatters';
 import { SmartProductImage } from './CutIllustration';
 
+import { TemperatureBadge } from './BrandUI';
+
 interface ProductDetailViewProps {
   product: Product;
   currentCartQty: number;
@@ -92,13 +94,13 @@ export function ProductDetailView({
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#5E5E5B] mb-3">
             <span>{product.categoryName}</span>
             <span aria-hidden="true">·</span>
-            <span>{formatTempLabel(product.temperature)}</span>
+            <TemperatureBadge zone={product.temperature} />
             <span aria-hidden="true">·</span>
             <span>固定包裝固定售價</span>
           </div>
 
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1F1F1E] leading-snug mb-4">
-            {product.name}
+            {product.name.replace(/^【示範】/, '')}
           </h1>
 
           <div className="flex items-baseline gap-3 pb-5 mb-5 border-b border-[#DFDFDB]">
@@ -132,13 +134,13 @@ export function ProductDetailView({
               >
                 {outOfStock
                   ? '目前缺貨（庫存 0）'
-                  : `尚有庫存 ${product.stock} 包${currentCartQty > 0 ? `（購物車已放 ${currentCartQty} 包）` : ''}`}
+                  : `${product.stock <= 5 ? `僅剩 ${product.stock} 包` : '現貨'}${currentCartQty > 0 ? `（購物車已放 ${currentCartQty} 包）` : ''}`}
               </dd>
             </div>
             <div>
               <dt className="text-xs text-[#5E5E5B] mb-1">溫層下單規則</dt>
               <dd className="text-xs text-[#5E5E5B] mt-1">
-                初版規範：{formatTempLabel(product.temperature)}獨立結帳，不可與不同溫層合併付款。
+                {formatTempLabel(product.temperature)} 配送，冷凍與冷藏分開結帳，運費與免運門檻分別計算。
               </dd>
             </div>
           </dl>
@@ -190,7 +192,7 @@ export function ProductDetailView({
               )}
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3">
+            <div className="purchase-bar flex sm:flex-row gap-2">
               <button
                 type="button"
                 disabled={outOfStock || reachedCap}
@@ -198,7 +200,7 @@ export function ProductDetailView({
                   onAddToCart(product, Math.min(qty, maxAddable));
                   setQty(1);
                 }}
-                className={`flex-1 py-3 px-6 text-sm font-medium rounded-md transition-colors ${
+                className={`flex-1 py-3 px-2 text-sm font-medium rounded-md transition-colors ${
                   outOfStock || reachedCap
                     ? 'bg-[#DFDFDB] text-[#5E5E5B] cursor-not-allowed'
                     : 'bg-[#8C2D2D] hover:bg-[#6E2020] text-white cursor-pointer'
@@ -213,7 +215,7 @@ export function ProductDetailView({
               <button
                 type="button"
                 onClick={onOpenCart}
-                className="py-3 px-5 text-sm font-medium text-[#1F1F1E] border border-[#DFDFDB] hover:bg-[#ECECE9] rounded-md transition-colors cursor-pointer"
+                className="py-3 px-2 text-sm font-medium text-[#1F1F1E] border border-[#DFDFDB] hover:bg-[#ECECE9] rounded-md transition-colors cursor-pointer"
               >
                 檢視購物車
               </button>

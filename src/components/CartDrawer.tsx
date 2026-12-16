@@ -75,7 +75,7 @@ export function CartDrawer({
               <li key={product.id} className="py-3 flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-[#1F1F1E] leading-snug">
-                    {product.name}
+                    {product.name.replace(/^【示範】/, '')}
                   </p>
                   <p className="text-xs text-[#5E5E5B] mt-0.5">
                     {product.spec.split('/')[0].trim()} · 單價 {formatTwd(product.priceTwd)}

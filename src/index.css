@@ -17,6 +17,9 @@
 }
 
 @layer base {
+  button:enabled { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  section[id] { scroll-margin-top: 5rem; }
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
@@ -38,6 +41,55 @@
   textarea:focus-visible {
     outline: 2px solid #8C2D2D;
     outline-offset: 2px;
+  }
+}
+
+.filter-field {
+  border: 1px solid var(--color-border-hairline);
+  background: white;
+  padding: .6rem .75rem;
+  border-radius: .5rem;
+  font-size: .875rem;
+  min-width: 0;
+}
+@media (width < 40rem) {
+  body:has(.purchase-bar) { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  .purchase-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 35;
+    background: white;
+    padding: .75rem .75rem calc(.75rem + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 18px #39282510;
+  }
+}
+.responsive-table {
+  container-type: inline-size;
+  overflow-x: auto;
+}
+
+.responsive-table:focus-visible {
+  outline: 2px solid var(--color-brand-meat);
+  outline-offset: 2px;
+}
+
+@container (width < 50rem) {
+  .responsive-table :is(th, td) {
+    padding-inline: 0.625rem;
+    vertical-align: top;
+  }
+
+  .responsive-table :is(th, .tabular-nums, button) {
+    white-space: nowrap;
+  }
+
+  .responsive-table td {
+    overflow-wrap: anywhere;
+  }
+
+  .responsive-table button {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
   }
 }
 

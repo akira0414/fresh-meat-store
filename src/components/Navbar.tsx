@@ -24,7 +24,7 @@ export function Navbar({
     { label: '配送與保存', path: '/', hash: 'delivery-info' },
     { label: '常見問題', path: '/', hash: 'faq' },
     { label: '會員中心', path: '/member' },
-    { label: '管理後台', path: '/admin' },
+
   ];
 
   const handleNavClick = (path: string, hash?: string) => {
@@ -47,7 +47,7 @@ export function Navbar({
           {brandName}
         </a>
 
-        {/* Zone 2: 5 concise single-line nav links */}
+        {/* Store navigation */}
         <nav
           aria-label="主導覽列"
           className="hidden lg:flex items-center gap-5 text-sm font-medium text-[#5E5E5B]"

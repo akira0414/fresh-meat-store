@@ -1,7 +1,15 @@
+import { AdminSystem } from './AdminSystem';
+import { AdminContent } from './AdminContent';
+import { AdminShipping } from './AdminShipping';
+import { AdminMembers } from './AdminMembers';
+import { AdminInvoices } from './AdminInvoices';
 import { useEffect, useState } from 'react';
+import { AdminOverview, invoiceIssue, pendingShipment, stockGroup, type Task } from './AdminOverview';
+import { TemperatureBadge } from './BrandUI';
+import { LayoutDashboard, Menu } from 'lucide-react';
+import { IS_PAGES } from '../lib/urls';
 import {
   Boxes,
-  Download,
   FileText,
   LayoutGrid,
   PackageCheck,
@@ -22,13 +30,12 @@ import type {
   ShippingRule,
   UserRole,
 } from '../types/store';
-import { apiRequest, downloadCsvWithAuth } from '../lib/api';
+import { apiRequest } from '../lib/api';
 import { ImageUploadField } from './ImageUploadField';
 import { assetUrl } from '../lib/urls';
 import {
   formatDateTime,
   formatInvoiceStatus,
-  formatInvoiceType,
   formatPaymentStatus,
   formatRoleLabel,
   formatShipmentStatus,
@@ -54,6 +61,7 @@ interface AdminOverviewData {
 }
 
 type AdminSection =
+  | 'overview'
   | 'products'
   | 'inventory'
   | 'orders'
@@ -71,7 +79,14 @@ export function AdminConsoleView({
   const isAdmin =
     user && (user.role === 'STORE_OWNER' || user.role === 'OPERATIONS' || user.role === 'CS_STAFF');
 
-  const [section, setSection] = useState<AdminSection>('products');
+  const [section, setSection] = useState<AdminSection>('overview');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [keyword, setKeyword] = useState('');
+  const [availability, setAvailability] = useState('');
+  const [payment, setPayment] = useState('');
+  const [shipment, setShipment] = useState('');
+  const [stockFilter, setStockFilter] = useState('');
+  const canEditCatalog = !IS_PAGES && user?.role !== 'CS_STAFF';
   const [data, setData] = useState<AdminOverviewData | null>(null);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -113,7 +128,7 @@ export function AdminConsoleView({
   const [shipStatus, setShipStatus] = useState<Order['shipment']['status']>('SHIPPED');
 
   // Invoice filter
-  const [invoiceFilter, setInvoiceFilter] = useState<'ALL' | 'ISSUE_FAILED'>('ALL');
+  const [invoiceFilter, setInvoiceFilter] = useState<'ALL' | 'ISSUES'>('ALL');
 
   // CMS Draft
   const [cmsDraft, setCmsDraft] = useState<CmsContent | null>(null);
@@ -129,12 +144,6 @@ export function AdminConsoleView({
       setRulesDraft(res.shippingRules);
       if (!invProdId && res.products.length > 0) {
         setInvProdId(res.products[0].id);
-      }
-      if (!selectedOrderId && res.orders.length > 0) {
-        setSelectedOrderId(res.orders[0].id);
-        setShipCarrier(res.orders[0].shipment.carrier);
-        setShipTracking(res.orders[0].shipment.trackingNumber);
-        setShipStatus(res.orders[0].shipment.status);
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '無法讀取後台資料');
@@ -361,7 +370,7 @@ export function AdminConsoleView({
         <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 sm:p-8 space-y-5">
           <div>
             <p className="text-xs text-[#5E5E5B] mb-1">
-              商店管理後台入口（noindex · RBAC 伺服器端權限保護）
+              管理工作區
             </p>
             <h1 className="font-display text-2xl font-bold text-[#1F1F1E]">
               管理員權限驗證
@@ -375,7 +384,7 @@ export function AdminConsoleView({
 
           <div className="p-4 bg-[#ECECE9] border border-[#DFDFDB] rounded space-y-3">
             <div className="text-xs font-medium text-[#1F1F1E]">
-              【模擬管理權限快捷測試入口 — 正式上線時將停用並改接企業 SSO/帳號驗證】
+              選擇展示身分，體驗不同角色的管理功能
             </div>
             <div className="flex flex-wrap gap-2.5">
               <button
@@ -395,7 +404,7 @@ export function AdminConsoleView({
             </div>
           </div>
 
-          <form onSubmit={handleStandardAdminLogin} className="space-y-3 pt-4 border-t border-[#DFDFDB]">
+          {!IS_PAGES && <form onSubmit={handleStandardAdminLogin} className="space-y-3 pt-4 border-t border-[#DFDFDB]">
             <h2 className="text-sm font-semibold text-[#1F1F1E]">管理員帳號密碼登入</h2>
             <div>
               <label htmlFor="adm-email" className="block text-xs font-medium mb-1">
@@ -430,14 +439,15 @@ export function AdminConsoleView({
             >
               登入後台
             </button>
-          </form>
+          </form>}
         </div>
       </div>
     );
   }
 
   const navItems: Array<{ id: AdminSection; label: string; icon: typeof LayoutGrid }> = [
-    { id: 'products', label: '商品、價格與 SEO', icon: LayoutGrid },
+    { id: 'overview', label: '營運總覽', icon: LayoutDashboard },
+    { id: 'products', label: '商品管理', icon: LayoutGrid },
     { id: 'inventory', label: '庫存調整與帳本', icon: Boxes },
     { id: 'orders', label: '訂單、退款與出貨', icon: PackageCheck },
     { id: 'invoices', label: '電子發票與異常', icon: Receipt },
@@ -447,7 +457,41 @@ export function AdminConsoleView({
     { id: 'system', label: '權限、紀錄與匯出', icon: ShieldCheck },
   ];
 
-  const selectedOrder = data?.orders.find((o) => o.id === selectedOrderId) || data?.orders[0] || null;
+  const orders = [...(data?.orders ?? [])].sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+  const products = data?.products ?? [];
+  const search = keyword.trim().toLowerCase();
+  const visibleProducts = products.filter(p =>
+    (p.sku + ' ' + p.name).toLowerCase().includes(search) &&
+    (!availability || p.active === (availability === 'active')));
+  const stockItems = products.filter(p => stockFilter ? stockGroup(p) === stockFilter : ['empty','low'].includes(stockGroup(p)))
+    .sort((a,b) => a.stock - b.stock);
+  const visibleOrders = orders.filter(o => o.orderNumber.toLowerCase().includes(search) &&
+    (!payment || payment === o.paymentStatus) &&
+    (!shipment || (shipment === 'dispatch' ? pendingShipment(o) : shipment === o.shipment.status)));
+  const invoices = orders.filter(o => invoiceFilter === 'ALL' || invoiceIssue(o));
+  const selectedOrder = visibleOrders.find(o => o.id === selectedOrderId);
+
+  function switchSection(next: AdminSection, task?: Task) {
+    setSection(next);
+    setMenuOpen(false);
+    setKeyword('');
+    setAvailability('');
+    setSelectedOrderId('');
+    setPayment(task === 'conflict' ? 'DELAYED_CONFLICT' : '');
+    setShipment(task === 'dispatch' ? 'dispatch' : '');
+    setInvoiceFilter(task === 'invoice' ? 'ISSUES' : 'ALL');
+    setStockFilter(task === 'low' || task === 'empty' ? task : '');
+    setFeedback('');
+    window.scrollTo(0, 0);
+  }
+
+  function inspectOrder(o: Order) {
+    setSelectedOrderId(o.id);
+    setShipCarrier(o.shipment.carrier);
+    setShipTracking(o.shipment.trackingNumber);
+    setShipStatus(o.shipment.status);
+    requestAnimationFrame(() => document.getElementById('order-detail')?.scrollIntoView());
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -455,10 +499,10 @@ export function AdminConsoleView({
       <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b border-[#DFDFDB]">
         <div>
           <p className="text-xs text-[#5E5E5B]">
-            商店管理後台（noindex） · 操作者：{user.name}（{formatRoleLabel(user.role)}）
+            {user.name} · {formatRoleLabel(user.role)}
           </p>
           <h1 className="font-display text-2xl font-bold text-[#1F1F1E]">
-            營運管理控制台
+            {navItems.find(item => item.id === section)?.label}
           </h1>
         </div>
 
@@ -483,16 +527,21 @@ export function AdminConsoleView({
         </div>
       )}
 
+      {IS_PAGES && <p className="mb-4 text-xs text-ink-muted">唯讀預覽 · DEMO 編號為範例訂單。可瀏覽明細及篩選，修改請使用本機完整版。</p>}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Sidebar */}
         <aside className="lg:col-span-3 bg-white border border-[#DFDFDB] rounded-lg p-2 space-y-1">
+          <button className="lg:hidden flex items-center gap-2 p-2 w-full text-sm" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+            <Menu size={18}/> 管理選單
+          </button>
+          <div className={menuOpen ? 'block' : 'hidden lg:block'}>
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setSection(item.id)}
+                aria-current={section === item.id ? 'page' : undefined}
+                onClick={() => switchSection(item.id)}
                 className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md text-left transition-colors cursor-pointer ${
                   section === item.id
                     ? 'bg-[#8C2D2D] text-white'
@@ -504,29 +553,33 @@ export function AdminConsoleView({
               </button>
             );
           })}
+          </div>
         </aside>
 
         {/* Main Panel */}
-        <div className="lg:col-span-9 space-y-6">
-          {/* 1. PRODUCTS */}
+        <div className="min-w-0 lg:col-span-9 space-y-6 [overflow-wrap:anywhere]">
+          {section === 'overview' && data && <AdminOverview products={products} orders={orders}
+            openTask={task => switchSection(task === 'invoice' ? 'invoices' : task === 'empty' || task === 'low' ? 'inventory' : 'orders', task)}
+            openOrders={order => { switchSection('orders'); if (order) inspectOrder(order); }} />}
+          {loading && !data && <p role="status">正在讀取營運資料…</p>}
           {section === 'products' && data && (
             <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-bold text-[#1F1F1E]">
-                    商品規格、售價、上下架與 SEO 管理（{data.products.length} 項）
+                    商品清單（{visibleProducts.length} 項）
                   </h2>
                   <p className="text-xs text-[#5E5E5B]">
                     修改商品售價僅影響新訂單；已成立訂單維持成交當下價格快照。
                   </p>
                 </div>
-                <button
+                {canEditCatalog && <button
                   type="button"
                   onClick={() => setNewProdOpen((v) => !v)}
                   className="px-4 py-2 text-xs font-medium bg-[#8C2D2D] text-white rounded hover:bg-[#6E2020] cursor-pointer"
                 >
                   {newProdOpen ? '取消新增' : '＋ 新增商品'}
-                </button>
+                </button>}
               </div>
 
               {newProdOpen && (
@@ -599,7 +652,13 @@ export function AdminConsoleView({
                   </button>
                 </form>
               )}
-
+              <div className="flex flex-wrap gap-2">
+                <input className="filter-field flex-1" type="search" aria-label="搜尋商品或 SKU" placeholder="搜尋商品或 SKU" value={keyword} onChange={e => setKeyword(e.target.value)}/>
+                <select className="filter-field" aria-label="上下架狀態" value={availability} onChange={e => setAvailability(e.target.value)}>
+                  <option value="">全部狀態</option><option value="active">上架中</option><option value="inactive">已下架</option>
+                </select>
+              </div>
+              {!visibleProducts.length && <p className="text-sm">沒有符合條件的商品。</p>}
               {editingProduct && (
                 <form
                   onSubmit={handleSaveProduct}
@@ -755,8 +814,8 @@ export function AdminConsoleView({
                 </form>
               )}
 
-              <div className="overflow-x-auto border border-[#DFDFDB] rounded">
-                <table className="w-full text-left border-collapse text-xs">
+              <div className="responsive-table border border-[#DFDFDB] rounded" tabIndex={0} role="region" aria-label="商品清單">
+                <table className="w-full min-w-[44rem] text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-[#ECECE9] border-b border-[#DFDFDB] text-[#5E5E5B]">
                       <th className="py-2.5 px-3">SKU</th>
@@ -769,14 +828,15 @@ export function AdminConsoleView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#DFDFDB]">
-                    {data.products.map((p) => (
+                    {visibleProducts.map((p) => (
                       <tr key={p.id} className="hover:bg-[#F6F6F5]">
                         <td className="py-2.5 px-3 font-mono">{p.sku}</td>
                         <td className="py-2.5 px-3">
-                          <div className="font-medium text-[#1F1F1E]">{p.name}</div>
+                          {p.imageUrl && <img className="float-left mr-2 size-10 rounded object-cover" src={assetUrl(p.imageUrl)} alt=""/>}
+                          <div className="font-medium">{p.name}</div>
                           <div className="text-[11px] text-[#5E5E5B]">{p.categoryName} · {p.spec}</div>
                         </td>
-                        <td className="py-2.5 px-3">{formatTempLabel(p.temperature)}</td>
+                        <td className="px-2"><TemperatureBadge zone={p.temperature} /></td>
                         <td className="py-2.5 px-3 text-right font-semibold tabular-nums">
                           {formatTwd(p.priceTwd)}
                         </td>
@@ -789,13 +849,13 @@ export function AdminConsoleView({
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-right">
-                          <button
+                          {canEditCatalog ? <button
                             type="button"
                             onClick={() => setEditingProduct({ ...p })}
                             className="px-2.5 py-1 border border-[#DFDFDB] rounded hover:bg-[#ECECE9] cursor-pointer"
                           >
                             編輯
-                          </button>
+                          </button> : '唯讀'}
                         </td>
                       </tr>
                     ))}
@@ -808,7 +868,23 @@ export function AdminConsoleView({
           {/* 2. INVENTORY */}
           {section === 'inventory' && data && (
             <div className="space-y-6">
-              <form
+              <section className="bg-white rounded-lg border border-border-hairline p-5">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h2 className="font-bold">補貨清單</h2>
+                  <select className="filter-field" aria-label="庫存篩選" value={stockFilter} onChange={e => setStockFilter(e.target.value)}>
+                    <option value="">缺貨及低庫存</option><option value="empty">已售完</option><option value="low">低庫存</option>
+                  </select>
+                </div>
+                {!stockItems.length && <p className="text-sm">目前沒有符合條件的商品。</p>}
+                {stockItems.map(p => <div key={p.id} className="flex gap-3 items-center text-sm py-3 border-t border-stone-100">
+                  <span>{p.name}<small className="block text-ink-muted">{p.sku}</small></span>
+                  <strong className="ml-auto shrink-0 text-brand-meat">{p.stock} 包</strong>
+                  {canEditCatalog && <button className="shrink-0 text-brand-meat" onClick={() => {
+                    setInvProdId(p.id); document.getElementById('adjust')?.scrollIntoView();
+                  }}>調整</button>}
+                </div>)}
+              </section>
+              {canEditCatalog && <form id="adjust"
                 onSubmit={handleAdjustInventory}
                 className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-4"
               >
@@ -854,12 +930,12 @@ export function AdminConsoleView({
                 >
                   執行庫存調整
                 </button>
-              </form>
+              </form>}
 
               <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-4">
                 <h2 className="text-base font-bold text-[#1F1F1E]">庫存異動紀錄帳本（Ledger）</h2>
-                <div className="overflow-x-auto border border-[#DFDFDB] rounded">
-                  <table className="w-full text-left border-collapse text-xs">
+                <div className="responsive-table border border-[#DFDFDB] rounded" tabIndex={0} role="region" aria-label="庫存異動紀錄">
+                  <table className="w-full min-w-[42rem] text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-[#ECECE9] border-b border-[#DFDFDB] text-[#5E5E5B]">
                         <th className="py-2.5 px-3">時間</th>
@@ -907,10 +983,22 @@ export function AdminConsoleView({
             <div className="space-y-6">
               <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-4">
                 <h2 className="text-lg font-bold text-[#1F1F1E]">
-                  訂單列表（{data.orders.length} 筆）
+                  訂單列表（{visibleOrders.length} 筆）
                 </h2>
-                <div className="overflow-x-auto border border-[#DFDFDB] rounded">
-                  <table className="w-full text-left border-collapse text-xs">
+                <div className="flex flex-wrap gap-2">
+                  <input type="search" className="filter-field flex-1 basis-44" aria-label="訂單編號" placeholder="搜尋訂單編號" value={keyword} onChange={e => setKeyword(e.target.value)}/>
+                  <select className="filter-field" aria-label="付款篩選" value={payment} onChange={e => setPayment(e.target.value)}>
+                    <option value="">全部付款狀態</option>
+                    {Array.from(new Set(orders.map(o => o.paymentStatus).concat(['DELAYED_CONFLICT']))).map(s => <option key={s} value={s}>{formatPaymentStatus(s).label}</option>)}
+                  </select>
+                  <select className="filter-field" aria-label="出貨篩選" value={shipment} onChange={e => setShipment(e.target.value)}>
+                    <option value="">全部出貨狀態</option><option value="dispatch">待出貨</option>
+                    {Array.from(new Set(orders.map(o => o.shipment.status))).map(s => <option key={s} value={s}>{formatShipmentStatus(s).label}</option>)}
+                  </select>
+                </div>
+                {!visibleOrders.length && <p className="text-sm">沒有符合條件的訂單。</p>}
+                <div className="responsive-table border border-[#DFDFDB] rounded" tabIndex={0} role="region" aria-label="訂單清單">
+                  <table className="w-full min-w-[48rem] text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-[#ECECE9] border-b border-[#DFDFDB] text-[#5E5E5B]">
                         <th className="py-2.5 px-3">訂單編號</th>
@@ -923,7 +1011,7 @@ export function AdminConsoleView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#DFDFDB]">
-                      {data.orders.map((o) => (
+                      {visibleOrders.map((o) => (
                         <tr
                           key={o.id}
                           className={selectedOrder?.id === o.id ? 'bg-[#F7ECEB]/60' : 'hover:bg-[#F6F6F5]'}
@@ -949,15 +1037,10 @@ export function AdminConsoleView({
                           <td className="py-2.5 px-3 text-right">
                             <button
                               type="button"
-                              onClick={() => {
-                                setSelectedOrderId(o.id);
-                                setShipCarrier(o.shipment.carrier);
-                                setShipTracking(o.shipment.trackingNumber);
-                                setShipStatus(o.shipment.status);
-                              }}
+                              onClick={() => inspectOrder(o)}
                               className="px-2.5 py-1 border border-[#DFDFDB] rounded bg-white hover:bg-[#ECECE9] cursor-pointer"
                             >
-                              管理
+                              {IS_PAGES ? '明細' : '管理'}
                             </button>
                           </td>
                         </tr>
@@ -968,7 +1051,7 @@ export function AdminConsoleView({
               </div>
 
               {selectedOrder && (
-                <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-6">
+                <div id="order-detail" className="bg-white border border-border-hairline rounded-lg p-5 space-y-6 break-words">
                   <div className="pb-4 border-b border-[#DFDFDB] flex flex-wrap justify-between gap-4">
                     <div>
                       <h3 className="text-base font-bold text-[#1F1F1E]">
@@ -997,7 +1080,7 @@ export function AdminConsoleView({
                     ))}
                   </ul>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <fieldset disabled={IS_PAGES} className="min-w-0 grid grid-cols-1 md:grid-cols-2 gap-6 disabled:opacity-65">
                     {/* Shipment Box */}
                     <div className="p-4 bg-[#F6F6F5] border border-[#DFDFDB] rounded space-y-3 text-xs">
                       <h4 className="font-bold text-sm text-[#1F1F1E]">出貨與追蹤編號</h4>
@@ -1117,7 +1200,7 @@ export function AdminConsoleView({
                         </button>
                       </div>
                     </div>
-                  </div>
+                  </fieldset>
                 </div>
               )}
             </div>
@@ -1125,496 +1208,49 @@ export function AdminConsoleView({
 
           {/* 4. INVOICES */}
           {section === 'invoices' && data && (
-            <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-bold text-[#1F1F1E]">
-                    電子發票狀態查詢與異常重試（模擬介面）
-                  </h2>
-                  <p className="text-xs text-[#5E5E5B]">
-                    發票開立失敗可在此查詢失敗原因並執行重試，或進行作廢、折讓、人工處理。
-                  </p>
-                </div>
-                <div className="flex gap-1 p-1 bg-[#ECECE9] rounded border border-[#DFDFDB] text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setInvoiceFilter('ALL')}
-                    className={`px-3 py-1 rounded cursor-pointer ${
-                      invoiceFilter === 'ALL' ? 'bg-white font-medium' : 'text-[#5E5E5B]'
-                    }`}
-                  >
-                    全部發票
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setInvoiceFilter('ISSUE_FAILED')}
-                    className={`px-3 py-1 rounded cursor-pointer ${
-                      invoiceFilter === 'ISSUE_FAILED'
-                        ? 'bg-[#991B1B] text-white font-medium'
-                        : 'text-[#5E5E5B]'
-                    }`}
-                  >
-                    僅看開立失敗
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {data.orders
-                  .filter((o) =>
-                    invoiceFilter === 'ISSUE_FAILED' ? o.invoice.status === 'ISSUE_FAILED' : true
-                  )
-                  .map((o) => (
-                    <div
-                      key={o.id}
-                      className="p-4 border border-[#DFDFDB] rounded flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
-                    >
-                      <div className="space-y-1">
-                        <div className="font-mono font-bold text-[#1F1F1E]">
-                          {o.orderNumber} · {formatInvoiceStatus(o.invoice.status).label}
-                        </div>
-                        <div className="text-[#5E5E5B]">
-                          類型：{formatInvoiceType(o.invoice.type)}
-                          {o.invoice.carrierCode ? `（${o.invoice.carrierCode}）` : ''}
-                          {o.invoice.companyTaxId
-                            ? `（統編 ${o.invoice.companyTaxId} / ${o.invoice.companyTitle}）`
-                            : ''}
-                        </div>
-                        {o.invoice.invoiceNumber && (
-                          <div className="text-[#8C2D2D] font-mono">
-                            字軌號碼：{o.invoice.invoiceNumber}
-                          </div>
-                        )}
-                        {o.invoice.failureReason && (
-                          <div className="text-[#991B1B] font-medium">{o.invoice.failureReason}</div>
-                        )}
-                        {o.invoice.manualNote && (
-                          <div className="text-[#5E5E5B]">備註：{o.invoice.manualNote}</div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-2 shrink-0">
-                        {(o.invoice.status === 'ISSUE_FAILED' ||
-                          (o.invoice.status === 'NOT_ISSUED' && o.paymentStatus === 'PAID')) && (
-                          <button
-                            type="button"
-                            onClick={() => handleInvoiceAction(o.id, 'RETRY_ISSUE')}
-                            className="px-3 py-1.5 bg-[#8C2D2D] text-white rounded cursor-pointer"
-                          >
-                            重試開立發票
-                          </button>
-                        )}
-                        {o.invoice.status === 'ISSUED' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleInvoiceAction(o.id, 'VOID')}
-                              className="px-3 py-1.5 border border-[#DFDFDB] rounded hover:bg-[#ECECE9] cursor-pointer"
-                            >
-                              作廢
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleInvoiceAction(o.id, 'ALLOWANCE')}
-                              className="px-3 py-1.5 border border-[#DFDFDB] rounded hover:bg-[#ECECE9] cursor-pointer"
-                            >
-                              折讓
-                            </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleInvoiceAction(o.id, 'MARK_MANUAL')}
-                          className="px-3 py-1.5 border border-[#DFDFDB] rounded hover:bg-[#ECECE9] cursor-pointer"
-                        >
-                          轉人工處理
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </div>
+            <AdminInvoices
+              invoices={invoices}
+              invoiceFilter={invoiceFilter}
+              setInvoiceFilter={setInvoiceFilter}
+              handleInvoiceAction={handleInvoiceAction}
+            />
           )}
 
           {/* 5. MEMBERS */}
           {section === 'members' && data && (
-            <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-4">
-              <h2 className="text-lg font-bold text-[#1F1F1E]">
-                會員基本資料與訂單統計（{data.members.length} 位）
-              </h2>
-              <div className="overflow-x-auto border border-[#DFDFDB] rounded">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-[#ECECE9] border-b border-[#DFDFDB] text-[#5E5E5B]">
-                      <th className="py-2.5 px-3">姓名</th>
-                      <th className="py-2.5 px-3">Email / 電話</th>
-                      <th className="py-2.5 px-3">驗證與角色</th>
-                      <th className="py-2.5 px-3 text-right">訂單數</th>
-                      <th className="py-2.5 px-3 text-right">累積消費</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#DFDFDB]">
-                    {data.members.map((m) => {
-                      const memberOrders = data.orders.filter((o) => o.memberId === m.id);
-                      const spend = memberOrders
-                        .filter((o) => o.paymentStatus === 'PAID' || o.paymentStatus === 'PARTIALLY_REFUNDED')
-                        .reduce((s, o) => s + o.totalTwd - o.refundedAmountTwd, 0);
-                      return (
-                        <tr key={m.id}>
-                          <td className="py-2.5 px-3 font-medium">{m.name}</td>
-                          <td className="py-2.5 px-3">
-                            <div>{m.email}</div>
-                            <div className="text-[#5E5E5B]">{m.phone || '未填寫'}</div>
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {formatRoleLabel(m.role)} · {m.emailVerified ? '已驗證' : '未驗證'}
-                          </td>
-                          <td className="py-2.5 px-3 text-right tabular-nums">{memberOrders.length}</td>
-                          <td className="py-2.5 px-3 text-right font-semibold tabular-nums">
-                            {formatTwd(spend)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <AdminMembers
+              data={data}
+            />
           )}
 
           {/* 6. CMS */}
           {section === 'cms' && cmsDraft && (
-            <form
-              onSubmit={handleSaveCms}
-              className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-4 text-xs"
-            >
-              <h2 className="text-lg font-bold text-[#1F1F1E]">
-                首頁圖片、文案、FAQ、客服、政策與全站 SEO 管理
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-medium mb-1">品牌名稱（顯示於頂部與頁尾）</label>
-                  <input
-                    value={cmsDraft.brandName}
-                    onChange={(e) => setCmsDraft({ ...cmsDraft, brandName: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">主視覺圖片路徑</label>
-                  <ImageUploadField
-                    value={cmsDraft.heroImageUrl}
-                    onChange={(heroImageUrl) => setCmsDraft({ ...cmsDraft, heroImageUrl })}
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-medium mb-1">主視覺標題 (H1)</label>
-                  <input
-                    value={cmsDraft.heroTitle}
-                    onChange={(e) => setCmsDraft({ ...cmsDraft, heroTitle: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-medium mb-1">主視覺副標介紹</label>
-                  <textarea
-                    rows={2}
-                    value={cmsDraft.heroSubtitle}
-                    onChange={(e) => setCmsDraft({ ...cmsDraft, heroSubtitle: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-medium mb-1">配送說明文案</label>
-                  <textarea
-                    rows={2}
-                    value={cmsDraft.deliverySummary}
-                    onChange={(e) => setCmsDraft({ ...cmsDraft, deliverySummary: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">客服信箱</label>
-                  <input
-                    value={cmsDraft.customerServiceEmail}
-                    onChange={(e) =>
-                      setCmsDraft({ ...cmsDraft, customerServiceEmail: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">客服電話 / 時段</label>
-                  <input
-                    value={cmsDraft.customerServicePhone}
-                    onChange={(e) =>
-                      setCmsDraft({ ...cmsDraft, customerServicePhone: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-medium mb-1">購物政策條文</label>
-                  <textarea
-                    rows={2}
-                    value={cmsDraft.shoppingPolicy}
-                    onChange={(e) => setCmsDraft({ ...cmsDraft, shoppingPolicy: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-medium mb-1">隱私權政策條文</label>
-                  <textarea
-                    rows={2}
-                    value={cmsDraft.privacyPolicy}
-                    onChange={(e) => setCmsDraft({ ...cmsDraft, privacyPolicy: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-medium mb-1">售後與退換貨政策條文</label>
-                  <textarea
-                    rows={2}
-                    value={cmsDraft.afterSalesPolicy}
-                    onChange={(e) =>
-                      setCmsDraft({ ...cmsDraft, afterSalesPolicy: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">首頁 SEO Title</label>
-                  <input
-                    value={cmsDraft.seoSiteTitle}
-                    onChange={(e) => setCmsDraft({ ...cmsDraft, seoSiteTitle: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">首頁 SEO Meta Description</label>
-                  <input
-                    value={cmsDraft.seoSiteDescription}
-                    onChange={(e) =>
-                      setCmsDraft({ ...cmsDraft, seoSiteDescription: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="px-5 py-2.5 text-sm font-medium bg-[#8C2D2D] text-white rounded cursor-pointer"
-              >
-                儲存首頁、政策與 SEO 設定
-              </button>
-            </form>
+            <AdminContent
+              cmsDraft={cmsDraft}
+              setCmsDraft={setCmsDraft}
+              canEditCatalog={canEditCatalog}
+              handleSaveCms={handleSaveCms}
+            />
           )}
 
           {/* 7. SHIPPING RULES */}
           {section === 'shipping' && (
-            <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-5">
-              <div>
-                <h2 className="text-lg font-bold text-[#1F1F1E]">
-                  配送區域、溫層、免運門檻與偏遠附加費設定
-                </h2>
-                <p className="text-xs text-[#5E5E5B]">
-                  停用任一組合後，結帳頁選擇該地區與溫層時將自動阻斷付款。
-                </p>
-              </div>
-              <div className="space-y-3">
-                {rulesDraft.map((rule, idx) => (
-                  <div
-                    key={rule.id}
-                    className="p-4 border border-[#DFDFDB] rounded bg-[#F6F6F5] grid grid-cols-1 sm:grid-cols-6 gap-3 items-end text-xs"
-                  >
-                    <div className="sm:col-span-2">
-                      <div className="font-bold text-[#1F1F1E]">
-                        {rule.regionLabel} · {formatTempLabel(rule.temperature)}
-                      </div>
-                      <input
-                        value={rule.carrierLabel}
-                        onChange={(e) => {
-                          const next = [...rulesDraft];
-                          next[idx] = { ...rule, carrierLabel: e.target.value };
-                          setRulesDraft(next);
-                        }}
-                        className="mt-1 w-full px-2.5 py-1.5 border border-[#DFDFDB] rounded bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block mb-1">基本運費</label>
-                      <input
-                        type="number"
-                        value={rule.baseFeeTwd}
-                        onChange={(e) => {
-                          const next = [...rulesDraft];
-                          next[idx] = { ...rule, baseFeeTwd: Number(e.target.value) };
-                          setRulesDraft(next);
-                        }}
-                        className="w-full px-2.5 py-1.5 font-mono border border-[#DFDFDB] rounded bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block mb-1">免運門檻(空=無)</label>
-                      <input
-                        type="number"
-                        value={rule.freeThresholdTwd ?? ''}
-                        onChange={(e) => {
-                          const next = [...rulesDraft];
-                          next[idx] = {
-                            ...rule,
-                            freeThresholdTwd:
-                              e.target.value === '' ? null : Number(e.target.value),
-                          };
-                          setRulesDraft(next);
-                        }}
-                        className="w-full px-2.5 py-1.5 font-mono border border-[#DFDFDB] rounded bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block mb-1">偏遠附加費</label>
-                      <input
-                        type="number"
-                        value={rule.remoteSurchargeTwd}
-                        onChange={(e) => {
-                          const next = [...rulesDraft];
-                          next[idx] = { ...rule, remoteSurchargeTwd: Number(e.target.value) };
-                          setRulesDraft(next);
-                        }}
-                        className="w-full px-2.5 py-1.5 font-mono border border-[#DFDFDB] rounded bg-white"
-                      />
-                    </div>
-                    <div className="pb-1.5">
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
-                        <input
-                          type="checkbox"
-                          checked={rule.enabled}
-                          onChange={(e) => {
-                            const next = [...rulesDraft];
-                            next[idx] = { ...rule, enabled: e.target.checked };
-                            setRulesDraft(next);
-                          }}
-                        />
-                        <span>啟用配送</span>
-                      </label>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={handleSaveShippingRules}
-                className="px-5 py-2.5 text-sm font-medium bg-[#8C2D2D] text-white rounded cursor-pointer"
-              >
-                儲存配送規則
-              </button>
-            </div>
+            <AdminShipping
+              rulesDraft={rulesDraft}
+              setRulesDraft={setRulesDraft}
+              canEditCatalog={canEditCatalog}
+              handleSaveShippingRules={handleSaveShippingRules}
+            />
           )}
 
           {/* 8. SYSTEM / RBAC / AUDIT / EXPORT */}
           {section === 'system' && data && (
-            <div className="space-y-6">
-              {/* CSV Exports */}
-              <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-4">
-                <h2 className="text-lg font-bold text-[#1F1F1E]">資料匯出（UTF-8 BOM CSV）與 SEO 檢查</h2>
-                <div className="flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={() => downloadCsvWithAuth('/api/admin/export/orders', 'meat-orders.csv')}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-[#8C2D2D] text-white rounded cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>匯出訂單與發票報表 CSV</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadCsvWithAuth('/api/admin/export/inventory', 'meat-inventory-ledger.csv')}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-white border border-[#DFDFDB] rounded hover:bg-[#ECECE9] cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>匯出庫存異動帳本 CSV</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadCsvWithAuth('/api/admin/export/members', 'meat-members.csv')}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-white border border-[#DFDFDB] rounded hover:bg-[#ECECE9] cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>匯出會員資料 CSV</span>
-                  </button>
-                  <a
-                    href={assetUrl('/sitemap.xml')}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium border border-[#DFDFDB] rounded hover:bg-[#ECECE9]"
-                  >
-                    檢視 /sitemap.xml
-                  </a>
-                  <a
-                    href={assetUrl('/robots.txt')}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium border border-[#DFDFDB] rounded hover:bg-[#ECECE9]"
-                  >
-                    檢視 /robots.txt
-                  </a>
-                </div>
-              </div>
-
-              {/* RBAC */}
-              <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-[#1F1F1E]">管理權限分級（RBAC）</h2>
-                  {user.role === 'STORE_OWNER' && (
-                    <button
-                      type="button"
-                      onClick={handleResetDemo}
-                      className="px-3 py-1.5 text-xs border border-[#991B1B]/40 text-[#991B1B] rounded hover:bg-[#FEF2F2] cursor-pointer"
-                    >
-                      重置為初始示範資料
-                    </button>
-                  )}
-                </div>
-                <div className="divide-y divide-[#DFDFDB] text-xs">
-                  {data.members.map((m) => (
-                    <div key={m.id} className="py-2.5 flex items-center justify-between gap-4">
-                      <div>
-                        <span className="font-semibold">{m.name}</span> · {m.email}
-                      </div>
-                      <select
-                        disabled={user.role !== 'STORE_OWNER'}
-                        value={m.role}
-                        onChange={(e) => handleRoleChange(m.id, e.target.value as UserRole)}
-                        className="px-2.5 py-1.5 border border-[#DFDFDB] rounded bg-[#F6F6F5]"
-                      >
-                        <option value="MEMBER">一般會員 (MEMBER)</option>
-                        <option value="CS_STAFF">客服人員 (CS_STAFF)</option>
-                        <option value="OPERATIONS">營運／倉管 (OPERATIONS)</option>
-                        <option value="STORE_OWNER">最高管理員 (STORE_OWNER)</option>
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Audit Log */}
-              <div className="bg-white border border-[#DFDFDB] rounded-lg p-6 space-y-3">
-                <h2 className="text-base font-bold text-[#1F1F1E]">後台操作紀錄（Audit Log）</h2>
-                <ul className="divide-y divide-[#DFDFDB] text-xs max-h-80 overflow-y-auto">
-                  {data.auditLogs.map((log) => (
-                    <li key={log.id} className="py-2 flex flex-col sm:flex-row sm:justify-between gap-1">
-                      <div>
-                        <span className="font-mono font-semibold text-[#8C2D2D]">[{log.action}]</span>{' '}
-                        <span>{log.detail}</span>
-                      </div>
-                      <span className="text-[#5E5E5B] shrink-0">
-                        {log.actorEmail} · {formatDateTime(log.createdAt)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+            <AdminSystem
+              data={data}
+              user={user}
+              handleResetDemo={handleResetDemo}
+              handleRoleChange={handleRoleChange}
+            />
           )}
         </div>
       </div>

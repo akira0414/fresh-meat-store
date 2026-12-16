@@ -16,7 +16,8 @@ import type {
   TemperatureZone,
 } from './types/store';
 import { apiRequest, setAuthToken } from './lib/api';
-import { assetUrl, currentRoute, IS_PAGES, routeUrl } from './lib/urls';
+import { assetUrl, currentRoute, routeUrl } from './lib/urls';
+import { DemoBar } from './components/BrandUI';
 import { Navbar } from './components/Navbar';
 import { SeoManager } from './components/SeoManager';
 import { StorefrontHome } from './components/StorefrontHome';
@@ -148,7 +149,7 @@ export default function App() {
         showToast(
           hasOtherTemp
             ? `已加入${product.temperature === 'FROZEN' ? '冷凍' : '冷藏'}包裹（購物車內含不同溫層，結帳將分開計算）`
-            : `已加入購物車：${product.name} × ${qty}`
+            : `已加入購物車：${product.name.replace(/^【示範】/, '')} × ${qty}`
         );
         return next;
       });
@@ -225,25 +226,32 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F6F5] text-[#1F1F1E]">
-      {IS_PAGES && <div className="bg-[#8C2D2D] text-white px-4 py-2 text-center text-xs" role="note">
-        GitHub Pages 展示版：示範登入與結帳僅在此分頁模擬，後台為唯讀預覽。請勿填寫真實個資或信用卡資料。
-      </div>}
+      <DemoBar route={route} navigate={navigate} />
       <SeoManager route={route} cms={cms} activeProduct={productMatch} />
 
-      <Navbar
-        brandName={cms.brandName}
+      {route === '/admin' ? (
+        <header className="bg-white border-b border-border-hairline">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex gap-3 items-center">
+            <span className="font-display font-bold text-lg truncate">{cms.brandName.replace('（品牌名稱待補）','')}</span>
+            <span className="text-xs text-brand-meat bg-brand-meat-soft px-2 py-1 rounded shrink-0">管理後台</span>
+            <button className="ml-auto text-sm shrink-0 text-brand-meat" onClick={() => navigate('/')}>瀏覽商店</button>
+            {user && <button className="text-sm shrink-0" onClick={handleLogout}>登出</button>}
+          </div>
+        </header>
+      ) : <Navbar
+        brandName={cms.brandName.replace('（品牌名稱待補）','')}
         currentRoute={route}
         cartCount={totalCartCount}
         onNavigate={navigate}
         onOpenCart={() => setCartOpen(true)}
-      />
+      />}
 
       {/* Live Toast Feedback */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-lg shadow-lg border text-xs font-medium flex items-center gap-2 ${
+          className={`fixed bottom-24 sm:bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-lg shadow-lg border text-xs font-medium flex items-center gap-2 ${
             toast.type === 'err'
               ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
               : 'bg-[#8C2D2D] border-[#8C2D2D] text-white'
@@ -325,6 +333,7 @@ export default function App() {
 
         {route === '/admin' && (
           <AdminConsoleView
+            key={user?.id ?? "guest"}
             user={user}
             onAuthSuccess={handleAuthSuccess}
             onStoreChanged={fetchBootstrap}
@@ -342,11 +351,11 @@ export default function App() {
       </main>
 
       {/* Clean Minimal Footer */}
-      <footer className="border-t border-[#DFDFDB] bg-white">
+      {route !== '/admin' && <footer className="border-t border-[#DFDFDB] bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-[#5E5E5B]">
           <div>
             <div className="font-semibold text-[#1F1F1E] mb-1">
-              {cms.brandName} · 新台幣固定包裝肉品電商示範系統
+              {cms.brandName.replace('（品牌名稱待補）','')} · 肉品電商展示版
             </div>
             <div>
               食品業者登錄字號與產品責任險字號：待補（正式上線前依法填列）
@@ -396,10 +405,10 @@ export default function App() {
             </a>
           </div>
         </div>
-      </footer>
+      </footer>}
 
       <CartDrawer
-        open={cartOpen}
+        open={cartOpen && route !== '/admin'}
         cart={cart}
         products={products}
         shippingRules={shippingRules}

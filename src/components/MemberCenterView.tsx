@@ -74,7 +74,7 @@ export function MemberCenterView({
     setOrdersLoading(true);
     try {
       const res = await apiRequest<{ orders: Order[] }>('/api/member/orders');
-      setOrders(res.orders);
+      setOrders([...res.orders].sort((a,b) => b.createdAt.localeCompare(a.createdAt)));
     } catch {
       setOrders([]);
     } finally {
@@ -546,7 +546,7 @@ export function MemberCenterView({
                         <span>{formatDateTime(order.createdAt)}</span>
                       </div>
                       <p className="text-xs text-[#5E5E5B] mt-1">
-                        本訂單商品名稱、規格與單價為成交當時不可變快照，不因後續賣場改價而變動。
+                        {order.items.map(item => item.productNameSnapshot.replace(/^【示範】/, '') + ' × ' + item.quantity).join('、')}
                       </p>
                     </div>
                     <div className="text-right">

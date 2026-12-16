@@ -537,12 +537,12 @@ export const INITIAL_SHIPPING_RULES: ShippingRule[] = [
 ];
 
 export const INITIAL_CMS: CmsContent = {
-  brandName: '肉品選物（品牌名稱待補）',
+  brandName: '肉品選物',
   brandStatusNote:
     '本網站目前為功能與版型示範環境，品牌名稱、商品實拍、售價、產地檢驗、物流合約、金流與電子發票皆為模擬／待補狀態。',
-  heroTitle: '固定規格原切肉品，專注每一餐的純粹風味',
+  heroTitle: '精選原切肉品，為每一餐挑選好食材',
   heroSubtitle:
-    '【品牌介紹文案待補】嚴選冷凍與冷藏固定包裝肉品，新台幣透明定價、溫層獨立宅配。下方商品與價格皆為 15 項結構示範範本，未含任何虛構認證或消費者評價。',
+    '每包重量、產地與價格一目了然。從平日晚餐到週末烤肉，挑選適合今天餐桌的肉品。',
   heroImageUrl: '/src/assets/images/hero_butcher_counter_1797239591383.jpg',
   heroImageAlt: '示範主視覺：淺色石灰岩檯面上的原切牛排與豬五花肉品',
   brandIntroTitle: '為什麼採用固定包裝與分溫層配送（示範文案待補）',

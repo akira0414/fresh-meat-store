@@ -31,6 +31,29 @@ function shipping(region: ShippingRegion, temperature: TemperatureZone, subtotal
     ...(!available ? { blockReason: '此地區與溫層未開通配送；目前僅為展示試算。' } : {}),
   };
 }
+// Read-only examples for the dashboard. Keep member history and checkout stock independent.
+const previewOrders: Order[] = INITIAL_PRODUCTS.slice(0, 2).map((p, index) => {
+  const createdAt = new Date(Date.now() - (index + 1) * 3600000).toISOString();
+  const region = 'MAINLAND_NORMAL';
+  const { rule, shippingFeeTwd, remoteSurchargeTwd } = shipping(region, p.temperature, p.priceTwd);
+  return {
+    id: 'sample-' + index, orderNumber: 'DEMO-00' + (index + 1),
+    memberId: 'preview', memberEmail: 'demo@example.invalid', temperature: p.temperature,
+    items: [{ productId: p.id, slug: p.slug, sku: p.sku, productNameSnapshot: p.name,
+      specSnapshot: p.spec, originSnapshot: p.origin, storageSnapshot: p.storageMethod,
+      temperatureSnapshot: p.temperature, unitPriceTwdSnapshot: p.priceTwd, quantity: 1, lineTotalTwd: p.priceTwd }],
+    subtotalTwd: p.priceTwd, shippingFeeTwd, remoteSurchargeTwd,
+    totalTwd: p.priceTwd + shippingFeeTwd + remoteSurchargeTwd, refundedAmountTwd: 0,
+    paymentStatus: 'PAID', paymentMethodLabel: '模擬付款', stockDeducted: true,
+    invoice: index ? { type: 'PERSONAL_MEMBER', status: 'ISSUE_FAILED', failureReason: '示範情境：開立服務逾時' }
+      : { type: 'PERSONAL_MEMBER', status: 'ISSUED', invoiceNumber: 'DEMO-001' },
+    shipment: { status: index ? 'SHIPPED' : 'PREPARING', carrier: rule?.carrierLabel ?? '',
+      trackingNumber: index ? 'DEMO-002' : '', region, regionLabel: rule?.regionLabel ?? '',
+      recipientName: '展示會員', phone: '0900000000', postalCode: '100', address: '範例地址' },
+    refunds: [], webhookLogs: [], note: '展示訂單', createdAt, updatedAt: createdAt,
+  };
+});
+
 export async function demoRequest(url: string, options: RequestInit, token: string | null): Promise<unknown> {
   const method = options.method || 'GET';
   const body = options.body ? JSON.parse(String(options.body)) : {};
@@ -54,7 +77,7 @@ export async function demoRequest(url: string, options: RequestInit, token: stri
     if (Array.isArray(body.addresses)) user.addresses = body.addresses;
     save(); return clone({ user });
   }
-  if (url === '/api/admin/overview' && user.role !== 'MEMBER') return clone({ categories: INITIAL_CATEGORIES, cms: INITIAL_CMS, products: state.products, shippingRules: INITIAL_SHIPPING_RULES, orders: state.orders, members: state.members, inventoryLedger: [], auditLogs: [] });
+  if (url === '/api/admin/overview' && user.role !== 'MEMBER') return clone({ categories: INITIAL_CATEGORIES, cms: INITIAL_CMS, products: state.products, shippingRules: INITIAL_SHIPPING_RULES, orders: [...state.orders, ...previewOrders], members: state.members, inventoryLedger: [], auditLogs: [] });
   if (url.startsWith('/api/admin/')) throw new Error('GitHub Pages 後台為唯讀展示。商品上架、圖片上傳及營運管理請在本機完整版操作。');
   if (url === '/api/orders' && method === 'POST') {
     if (!Array.isArray(body.items) || !body.items.length) throw new Error('購物車內沒有商品。');

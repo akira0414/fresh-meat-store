@@ -835,7 +835,7 @@ export function CheckoutView({
             {checkoutItems.map(({ product, quantity }) => (
               <li key={product.id} className="py-3 flex justify-between gap-3">
                 <div>
-                  <div className="font-medium text-[#1F1F1E]">{product.name}</div>
+                  <div className="font-medium text-[#1F1F1E]">{product.name.replace(/^【示範】/, '')}</div>
                   <div className="text-xs text-[#5E5E5B]">
                     {product.spec.split('/')[0].trim()} × {quantity}
                   </div>
